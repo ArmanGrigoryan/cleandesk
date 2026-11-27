@@ -1,0 +1,195 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OWNER
+  STAFF
+}
+
+// Quote lifecycle: REQUESTED -> QUOTED -> SCHEDULED (jobs created). CANCELLED at any point before scheduling.
+enum QuoteStatus {
+  REQUESTED
+  QUOTED
+  SCHEDULED
+  CANCELLED
+}
+
+// Job lifecycle: SCHEDULED -> ASSIGNED (team set) -> IN_PROGRESS -> COMPLETED. CANCELLED before work starts.
+enum JobStatus {
+  SCHEDULED
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(STAFF)
+  createdAt    DateTime @default(now())
+}
+
+// Price = (base + perRoom x rooms + perM2 x size) x property multiplier x frequency factor + add-ons.
+model ServiceType {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  nameEn         String
+  nameNl         String
+  nameFr         String
+  descEn         String
+  descNl         String
+  descFr         String
+  commercial     Boolean  @default(false)
+  baseCents      Int
+  perRoomCents   Int
+  perM2Cents     Int
+  baseMinutes    Int
+  perRoomMinutes Int
+  perM2Minutes   Int
+  sortOrder      Int      @default(0)
+  active         Boolean  @default(true)
+  quotes         Quote[]
+}
+
+model PropertyType {
+  id           String  @id @default(cuid())
+  slug         String  @unique
+  nameEn       String
+  nameNl       String
+  nameFr       String
+  multiplierBp Int // 10000 = x1.00
+  sortOrder    Int     @default(0)
+  quotes       Quote[]
+}
+
+// intervalDays = null means a one-off clean. factorBp is the price factor (9000 = 10% discount).
+model Frequency {
+  id           String  @id @default(cuid())
+  slug         String  @unique
+  nameEn       String
+  nameNl       String
+  nameFr       String
+  factorBp     Int
+  intervalDays Int?
+  sortOrder    Int     @default(0)
+  quotes       Quote[]
+}
+
+model AddOn {
+  id         String       @id @default(cuid())
+  slug       String       @unique
+  nameEn     String
+  nameNl     String
+  nameFr     String
+  priceCents Int
+  minutes    Int
+  active     Boolean      @default(true)
+  lines      QuoteAddOn[]
+}
+
+model ServiceArea {
+  id        String  @id @default(cuid())
+  name      String
+  postcodes String // comma separated prefixes
+  active    Boolean @default(true)
+}
+
+model Team {
+  id     String @id @default(cuid())
+  name   String
+  active Boolean @default(true)
+  jobs   Job[]
+}
+
+// Single-row settings (id = 1): working day for scheduling, in minutes from midnight.
+model Setting {
+  id           Int @id
+  dayStartMin  Int @default(480)
+  dayEndMin    Int @default(1080)
+  seriesVisits Int @default(8) // visits created when a recurring quote is scheduled
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  phone     String?
+  createdAt DateTime @default(now())
+  quotes    Quote[]
+}
+
+model Quote {
+  id             String       @id @default(cuid())
+  quoteNo        Int          @unique @default(autoincrement())
+  token          String       @unique
+  status         QuoteStatus  @default(REQUESTED)
+  customerId     String
+  customer       Customer     @relation(fields: [customerId], references: [id])
+  serviceTypeId  String
+  serviceType    ServiceType  @relation(fields: [serviceTypeId], references: [id])
+  propertyTypeId String
+  propertyType   PropertyType @relation(fields: [propertyTypeId], references: [id])
+  frequencyId    String
+  frequency      Frequency    @relation(fields: [frequencyId], references: [id])
+  rooms          Int
+  sizeM2         Int
+  addressLine    String
+  postcode       String
+  city           String
+  accessNotes    String? // e.g. "key under the mat", max 300 chars; no codes please
+  preferredDate  DateTime     @db.Date
+  preferredWindow String // "MORNING" | "AFTERNOON"
+  priceCents     Int // estimate per visit, non-binding until confirmed
+  durationMin    Int // estimated minutes per visit
+  staffNote      String?
+  locale         String       @default("en")
+  createdAt      DateTime     @default(now())
+  addOns         QuoteAddOn[]
+  jobs           Job[]
+}
+
+model QuoteAddOn {
+  quoteId    String
+  quote      Quote  @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  addOnId    String
+  addOn      AddOn  @relation(fields: [addOnId], references: [id])
+  priceCents Int
+
+  @@id([quoteId, addOnId])
+}
+
+// One visit. A recurring quote creates a series of visits on a fixed interval.
+model Job {
+  id          String    @id @default(cuid())
+  quoteId     String
+  quote       Quote     @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  seq         Int // 1-based position in the series
+  date        DateTime  @db.Date
+  startMin    Int // minutes from midnight
+  durationMin Int
+  status      JobStatus @default(SCHEDULED)
+  teamId      String?
+  team        Team?     @relation(fields: [teamId], references: [id])
+
+  @@unique([quoteId, seq])
+  @@index([date, teamId])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  entity    String
+  entityId  String?
+  detail    String?
+  createdAt DateTime @default(now())
+}
