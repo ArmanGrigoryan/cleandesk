@@ -4,7 +4,7 @@
 
 ## Links
 - Repo: https://github.com/ArmanGrigoryan/cleandesk (branch `main`)
-- Live demo: PENDING
+- Live demo: https://cleandesk-five.vercel.app (Vercel Hobby + Neon free Postgres, eu-central-1)
 - Demo logins (fake): `owner@cleandesk.demo` (owner), `dispatch@cleandesk.demo` (dispatcher), password `demo1234`
 
 ## Architecture
@@ -13,6 +13,7 @@ Same foundation as 01-08, new domain: ServiceType/PropertyType/Frequency/AddOn (
 ## Verified (actually run)
 - `npx vitest run`: 35 passed (estimate 9800 / 9996 / +add-ons, minutes rounded to 15, recurrence 7/14/28 days incl. month, year and leap-day crossings, service area prefixes, door-code rejection, slot grid/working day/overlap incl. back-to-back, workflow, client price ignored, outside-area, past/too-far dates, one-off = 1 visit, weekly = 8 visits exactly 7 days apart, biweekly/monthly intervals, team overlap rejected all-or-nothing, later collision in a series rejects the whole series, assign-time overlap check, cancelling frees the team, no cancel once in progress).
 - Playwright e2e locally: 4 passed (live estimate EUR 99.96 -> 124.96 with oven and 3 h 30 min, postcode check, door code rejected, request saved, dispatcher sends quote and the customer page follows, weekly series of 8 visits 7 days apart on the customer page, team overlap refused with a clear message and nothing created, dispatch board moves a visit through in progress and completed with no skipping and no cancel once started, cancel series; customer cancel; dispatcher blocked from owner pages; EN/NL/FR homepages).
+- Playwright e2e against the production URL: 4 passed.
 - `npm run build`, `npx tsc --noEmit`, `npx eslint src prisma` clean; `node scripts/check-i18n.mjs` ok.
 - A real bug was found and fixed during e2e: the admin price field used `step="0.5"`, so the browser silently blocked saving a price like 124.96. Cent-level steps are now allowed in this project.
 
